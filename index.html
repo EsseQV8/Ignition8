@@ -40,15 +40,16 @@ body{
 .view.on{ display:flex; }
 
 /* ── IGNITION ── */
-#ignition{ position:relative; align-items:center; justify-content:center; padding:0; }
+#ignition{ position:relative; align-items:center; justify-content:center; padding:0; min-height:0; }
 #bg{ position:absolute; inset:0; z-index:0; transition:opacity .5s; }
 #quoteWrap{
-  position:relative; z-index:2; flex:1; display:flex; align-items:center; justify-content:center;
-  width:100%; padding:24px 26px; text-align:center;
+  position:relative; z-index:2; flex:1 1 auto; min-height:0; display:flex;
+  align-items:center; justify-content:center; width:100%; padding:18px 22px;
+  text-align:center; overflow:hidden;
 }
 #quote{
-  font-family:'Oswald',sans-serif; font-weight:700; line-height:1.04;
-  letter-spacing:-0.01em; color:var(--bone);
+  font-family:'Oswald',sans-serif; font-weight:700; line-height:1.05;
+  letter-spacing:-0.01em; color:var(--bone); max-width:100%;
   text-shadow:0 2px 30px rgba(0,0,0,0.9), 0 1px 4px rgba(0,0,0,0.8);
   text-wrap:balance; transition:opacity .25s;
 }
@@ -354,12 +355,26 @@ function pickQuote(){
 function fitText(){
   var wrap=document.getElementById('quoteWrap');
   var el=document.getElementById('quote');
-  var maxW=wrap.clientWidth-2, maxH=wrap.clientHeight-2;
-  var size=120; // start big
-  el.style.fontSize=size+'px';
-  while(size>22 && (el.scrollWidth>maxW || el.scrollHeight>maxH)){
-    size-=2; el.style.fontSize=size+'px';
+  // available space inside the padded wrapper
+  var cs=getComputedStyle(wrap);
+  var padX=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight);
+  var padY=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom);
+  var maxW=wrap.clientWidth-padX;
+  var maxH=wrap.clientHeight-padY;
+  if(maxW<=0||maxH<=0){ return; }
+  // binary search for the largest font size that fits both width and height
+  var lo=16, hi=110, best=16;
+  for(var step=0; step<18; step++){
+    var mid=(lo+hi)/2;
+    el.style.fontSize=mid+'px';
+    // scrollWidth/Height reflect wrapped text at this size
+    if(el.scrollWidth<=maxW && el.scrollHeight<=maxH){
+      best=mid; lo=mid;
+    } else {
+      hi=mid;
+    }
   }
+  el.style.fontSize=Math.floor(best)+'px';
 }
 
 function showQuote(i){
@@ -446,11 +461,18 @@ function renderLinks(kind){
 function escapeHtml(s){ return (s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
 // ── Init ──
-window.addEventListener('resize', function(){ if(document.getElementById('ignition').classList.contains('on')) fitText(); });
+function refitIfVisible(){ if(document.getElementById('ignition').classList.contains('on')) fitText(); }
+window.addEventListener('resize', refitIfVisible);
+window.addEventListener('orientationchange', function(){ setTimeout(refitIfVisible,200); });
+// Re-fit once webfonts finish loading (their metrics differ from fallback fonts)
+if(document.fonts && document.fonts.ready){ document.fonts.ready.then(function(){ setTimeout(refitIfVisible,30); }); }
 loadState(function(){
   renderLinks('gas'); renderLinks('flame');
   cycleBg();
   feedFire();
+  // a couple of delayed re-fits to catch layout/font settle on mobile first paint
+  setTimeout(refitIfVisible,120);
+  setTimeout(refitIfVisible,400);
 });
 </script>
 </body>
